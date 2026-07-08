@@ -1,6 +1,6 @@
 # Node Badge Store
 
-Date: 2026-07-05 (updated 2026-07-06)
+Date: 2026-07-05 (updated 2026-07-08)
 Status: Implemented — slice A (store + system) and slice B (consumer
 cutover, resolved decisions below) shipped as
 `src/stores/nodeBadgeStore.ts`, `src/systems/badgeSystem.ts`,
@@ -175,6 +175,12 @@ Frame-budget parity per ADR 0008's render mitigations applies.
    reactive `SubgraphStructure` dependencies when that state is
    store-backed. Aggregation behaviour itself is preserved (explicit
    user requirement).
+4. **Store extension-row API — deleted (2026-07-08).** Resolved
+   decision 1 left extensions on raw `node.badges`, so the store's
+   `registerBadge`/`deleteBadge` mutators and the `'extension'` badge
+   kind never gained a consumer. Both are deleted; `BADGE_KIND_ORDER`
+   is `['core', 'credits']` and the system's `setBadgesOfKind` is the
+   only row write path.
 
 ## Scope and sequencing
 

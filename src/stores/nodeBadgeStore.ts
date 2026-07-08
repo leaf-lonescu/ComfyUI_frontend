@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { reactive, ref, toRaw } from 'vue'
+import { reactive, ref } from 'vue'
 
 import { BADGE_KIND_ORDER } from '@/types/badgeData'
 import type { BadgeData, BadgeKind } from '@/types/badgeData'
@@ -15,9 +15,8 @@ function kindRank(kind: BadgeKind): number {
 /**
  * Node badge store, holding each node's badge rows in root-graph-scoped
  * buckets keyed by `NodeId`. Rows are plain {@link BadgeData}; reads are
- * ordered by kind (core, credits, extension), not insertion. The badge
- * system rewrites its kinds wholesale; extension rows are appended and
- * removed individually.
+ * ordered by kind (core, credits), not insertion. The badge system
+ * rewrites its kinds wholesale.
  */
 export const useNodeBadgeStore = defineStore('nodeBadge', () => {
   const buckets = ref(new Map<UUID, Map<NodeId, BadgeData[]>>())
@@ -42,37 +41,6 @@ export const useNodeBadgeStore = defineStore('nodeBadge', () => {
   }
 
   /**
-   * Appends a badge row to a registered node; refused otherwise.
-   * @returns The store-held reactive row — callers keep it as their live
-   * state object so later field writes are tracked and identity-checked
-   * deletes match — or `undefined` when the node is not registered.
-   */
-  function registerBadge(
-    graphId: UUID,
-    nodeId: NodeId,
-    badge: BadgeData
-  ): BadgeData | undefined {
-    const rows = registeredRows(graphId, nodeId)
-    if (!rows) return undefined
-    rows.push(badge)
-    return rows.at(-1)!
-  }
-
-  /** Removes a badge row; only the registered row may vacate it. */
-  function deleteBadge(
-    graphId: UUID,
-    nodeId: NodeId,
-    badge: BadgeData
-  ): boolean {
-    const rows = buckets.value.get(graphId)?.get(nodeId)
-    if (!rows) return false
-    const index = rows.findIndex((row) => toRaw(row) === toRaw(badge))
-    if (index === -1) return false
-    rows.splice(index, 1)
-    return true
-  }
-
-  /**
    * Replaces every row of one kind; the system's recompute write path.
    * Refused for unregistered nodes.
    */
@@ -88,7 +56,7 @@ export const useNodeBadgeStore = defineStore('nodeBadge', () => {
     rows.splice(0, rows.length, ...kept, ...badges)
   }
 
-  /** A node's rows in kind display order (core, credits, extension). */
+  /** A node's rows in kind display order (core, credits). */
   function getBadges(graphId: UUID, nodeId: NodeId): readonly BadgeData[] {
     const rows = buckets.value.get(graphId)?.get(nodeId)
     if (!rows) return EMPTY_BADGES
@@ -119,8 +87,6 @@ export const useNodeBadgeStore = defineStore('nodeBadge', () => {
   }
 
   return {
-    registerBadge,
-    deleteBadge,
     setBadgesOfKind,
     getBadges,
     registerNode,

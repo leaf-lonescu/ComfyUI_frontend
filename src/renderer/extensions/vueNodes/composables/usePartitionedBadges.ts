@@ -48,14 +48,10 @@ export function usePartitionedBadges(nodeData: VueNodeData) {
         pricing.push({ required, rest })
         continue
       }
-      if (row.kind === 'core') {
-        if (nodeDef?.isCoreNode && row.part === 'source') continue
-        core.push({
-          text: row.part === 'lifecycle' ? trim(row.text, ['[', ']']) : row.text
-        })
-        continue
-      }
-      extension.push({ text: row.text })
+      if (nodeDef?.isCoreNode && row.part === 'source') continue
+      core.push({
+        text: row.part === 'lifecycle' ? trim(row.text, ['[', ']']) : row.text
+      })
     }
 
     const rootGraph = app.canvas?.graph?.rootGraph

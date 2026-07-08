@@ -23,63 +23,22 @@ describe('useNodeBadgeStore', () => {
     setActivePinia(createTestingPinia({ stubActions: false }))
   })
 
-  it('registers a badge and reads it back', () => {
+  it('orders rows by kind (core, credits), not insertion', () => {
     const store = useNodeBadgeStore()
     store.registerNode(graphA, node1)
-    store.registerBadge(graphA, node1, badge('extension', 'v2'))
-
-    expect(store.getBadges(graphA, node1)).toEqual([
-      { kind: 'extension', text: 'v2' }
-    ])
-    expect(store.getBadges(graphA, node2)).toEqual([])
-  })
-
-  it('orders rows by kind (core, credits, extension), not insertion', () => {
-    const store = useNodeBadgeStore()
-    store.registerNode(graphA, node1)
-    store.registerBadge(graphA, node1, badge('extension', 'ext'))
-    store.registerBadge(graphA, node1, badge('credits', '$0.04'))
-    store.registerBadge(graphA, node1, badge('core', '#1'))
+    store.setBadgesOfKind(graphA, node1, 'credits', [badge('credits', '$0.04')])
+    store.setBadgesOfKind(graphA, node1, 'core', [badge('core', '#1')])
 
     expect(store.getBadges(graphA, node1).map((b) => b.kind)).toEqual([
       'core',
-      'credits',
-      'extension'
+      'credits'
     ])
-  })
-
-  it('returns tracked rows whose writes are observable', () => {
-    const store = useNodeBadgeStore()
-    store.registerNode(graphA, node1)
-    const row = store.registerBadge(graphA, node1, badge('extension', 'old'))!
-
-    const text = computed(() => store.getBadges(graphA, node1)[0]?.text)
-    expect(text.value).toBe('old')
-
-    row.text = 'new'
-
-    expect(text.value).toBe('new')
-  })
-
-  it('deletes a row; only the registered row may vacate it', () => {
-    const store = useNodeBadgeStore()
-    store.registerNode(graphA, node1)
-    const row = store.registerBadge(graphA, node1, badge('extension', 'v2'))!
-
-    expect(store.deleteBadge(graphA, node1, badge('extension', 'v2'))).toBe(
-      false
-    )
-    expect(store.getBadges(graphA, node1)).toHaveLength(1)
-
-    expect(store.deleteBadge(graphA, node1, row)).toBe(true)
-    expect(store.getBadges(graphA, node1)).toHaveLength(0)
-    expect(store.deleteBadge(graphA, node1, row)).toBe(false)
   })
 
   it('replaces only the written kind, preserving other kinds', () => {
     const store = useNodeBadgeStore()
     store.registerNode(graphA, node1)
-    const kept = store.registerBadge(graphA, node1, badge('extension', 'ext'))!
+    store.setBadgesOfKind(graphA, node1, 'core', [badge('core', '#1')])
     store.setBadgesOfKind(graphA, node1, 'credits', [badge('credits', '$0.02')])
 
     store.setBadgesOfKind(graphA, node1, 'credits', [
@@ -88,8 +47,7 @@ describe('useNodeBadgeStore', () => {
     ])
 
     const rows = store.getBadges(graphA, node1)
-    expect(rows.map((b) => b.text)).toEqual(['$0.04', '$0.06', 'ext'])
-    expect(store.deleteBadge(graphA, node1, kept)).toBe(true)
+    expect(rows.map((b) => b.text)).toEqual(['#1', '$0.04', '$0.06'])
   })
 
   it('recomputes reads when a kind is rewritten', () => {
@@ -134,8 +92,8 @@ describe('useNodeBadgeStore', () => {
     const store = useNodeBadgeStore()
     store.registerNode(graphA, node1)
     store.registerNode(graphA, node2)
-    store.registerBadge(graphA, node1, badge('extension', 'a'))
-    store.registerBadge(graphA, node2, badge('extension', 'b'))
+    store.setBadgesOfKind(graphA, node1, 'core', [badge('core', 'a')])
+    store.setBadgesOfKind(graphA, node2, 'core', [badge('core', 'b')])
 
     store.unregisterNode(graphA, node1)
 
@@ -147,9 +105,6 @@ describe('useNodeBadgeStore', () => {
   it('refuses row writes for unregistered nodes', () => {
     const store = useNodeBadgeStore()
 
-    expect(store.registerBadge(graphA, node1, badge('extension', 'x'))).toBe(
-      undefined
-    )
     store.setBadgesOfKind(graphA, node1, 'core', [badge('core', '#1')])
 
     expect(store.registeredNodeIds(graphA)).toEqual([])
@@ -171,8 +126,8 @@ describe('useNodeBadgeStore', () => {
     const store = useNodeBadgeStore()
     store.registerNode(graphA, node1)
     store.registerNode(graphB, node1)
-    store.registerBadge(graphA, node1, badge('extension', 'a'))
-    store.registerBadge(graphB, node1, badge('extension', 'b'))
+    store.setBadgesOfKind(graphA, node1, 'core', [badge('core', 'a')])
+    store.setBadgesOfKind(graphB, node1, 'core', [badge('core', 'b')])
 
     store.clearGraph(graphB)
 
