@@ -17,7 +17,46 @@ import type {
 import { attachContextMenuGuard } from './load3dContextMenuGuard'
 import type { RenderLoopHandle } from './load3dRenderLoop'
 import { startRenderLoop } from './load3dRenderLoop'
-import { computeLetterboxedViewport, isLoad3dActive } from './load3dViewport'
+import type { LetterboxedViewport, ViewportRect } from './load3dViewport'
+import {
+  computeLetterboxBars,
+  computeLetterboxedViewport,
+  isLoad3dActive
+} from './load3dViewport'
+
+const LETTERBOX_CLEAR_COLOR = 0x0a0a0a
+const LETTERBOX_DIM_OPACITY = 0.5
+
+type LetterboxDimmer = {
+  scene: THREE.Scene
+  camera: THREE.OrthographicCamera
+  geometry: THREE.PlaneGeometry
+  material: THREE.MeshBasicMaterial
+}
+
+function supportsViewOffset(
+  camera: THREE.Camera
+): camera is THREE.PerspectiveCamera | THREE.OrthographicCamera {
+  return (
+    camera instanceof THREE.PerspectiveCamera ||
+    camera instanceof THREE.OrthographicCamera
+  )
+}
+
+function createLetterboxDimmer(): LetterboxDimmer {
+  const geometry = new THREE.PlaneGeometry(2, 2)
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: LETTERBOX_DIM_OPACITY,
+    depthTest: false,
+    depthWrite: false
+  })
+  const scene = new THREE.Scene()
+  scene.add(new THREE.Mesh(geometry, material))
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1)
+  return { scene, camera, geometry, material }
+}
 
 export type Viewport3dDeps = {
   renderer: THREE.WebGLRenderer
@@ -57,6 +96,7 @@ export class Viewport3d extends WebGLViewport {
   private externalActiveCamera: THREE.Camera | null = null
   private overlay: SceneOverlay | null = null
   private initialRenderTimer: ReturnType<typeof setTimeout> | null = null
+  private letterboxDimmer: LetterboxDimmer | null = null
 
   constructor(
     container: Element | HTMLElement,
@@ -229,30 +269,87 @@ export class Viewport3d extends WebGLViewport {
       }
     }
 
-    if (this.shouldMaintainAspectRatio()) {
-      const { offsetX, offsetY, width, height } = computeLetterboxedViewport(
-        { width: containerWidth, height: containerHeight },
-        this.targetAspectRatio
-      )
+    this.renderer.setViewport(0, 0, containerWidth, containerHeight)
+    this.renderer.setScissor(0, 0, containerWidth, containerHeight)
+    this.renderer.setScissorTest(true)
 
-      this.renderer.setViewport(0, 0, containerWidth, containerHeight)
-      this.renderer.setScissor(0, 0, containerWidth, containerHeight)
-      this.renderer.setScissorTest(true)
-      this.renderer.setClearColor(0x0a0a0a)
-      this.renderer.clear()
-
-      this.renderer.setViewport(offsetX, offsetY, width, height)
-      this.renderer.setScissor(offsetX, offsetY, width, height)
-
-      this.cameraManager.updateAspectRatio(width / height)
-    } else {
-      this.renderer.setViewport(0, 0, containerWidth, containerHeight)
-      this.renderer.setScissor(0, 0, containerWidth, containerHeight)
-      this.renderer.setScissorTest(true)
+    if (!this.shouldMaintainAspectRatio()) {
+      this.sceneManager.renderBackground()
+      this.renderer.render(this.sceneManager.scene, this.getRenderCamera())
+      return
     }
 
-    this.sceneManager.renderBackground()
-    this.renderer.render(this.sceneManager.scene, this.getRenderCamera())
+    const container = { width: containerWidth, height: containerHeight }
+    const viewport = computeLetterboxedViewport(
+      container,
+      this.targetAspectRatio
+    )
+
+    this.renderer.setClearColor(LETTERBOX_CLEAR_COLOR)
+    this.renderer.clear()
+
+    this.cameraManager.updateAspectRatio(viewport.width / viewport.height)
+
+    const camera = this.getRenderCamera()
+
+    if (!supportsViewOffset(camera)) {
+      this.renderer.setViewport(
+        viewport.offsetX,
+        viewport.offsetY,
+        viewport.width,
+        viewport.height
+      )
+      this.renderer.setScissor(
+        viewport.offsetX,
+        viewport.offsetY,
+        viewport.width,
+        viewport.height
+      )
+      this.sceneManager.renderBackground()
+      this.renderer.render(this.sceneManager.scene, camera)
+      return
+    }
+
+    camera.setViewOffset(
+      viewport.width,
+      viewport.height,
+      -viewport.offsetX,
+      -viewport.offsetY,
+      containerWidth,
+      containerHeight
+    )
+
+    this.sceneManager.renderBackground(
+      this.backgroundViewExtents(container, viewport)
+    )
+    this.renderer.render(this.sceneManager.scene, camera)
+    camera.clearViewOffset()
+
+    this.dimLetterboxBars(computeLetterboxBars(container, viewport))
+  }
+
+  private backgroundViewExtents(
+    container: { width: number; height: number },
+    viewport: LetterboxedViewport
+  ): { extentX: number; extentY: number } | undefined {
+    if (this.sceneManager.getCurrentBackgroundInfo().type !== 'image') {
+      return undefined
+    }
+    return {
+      extentX: container.width / viewport.width,
+      extentY: container.height / viewport.height
+    }
+  }
+
+  private dimLetterboxBars(bars: ViewportRect[]): void {
+    if (bars.length === 0) return
+
+    const dimmer = (this.letterboxDimmer ??= createLetterboxDimmer())
+    for (const bar of bars) {
+      this.renderer.setViewport(bar.x, bar.y, bar.width, bar.height)
+      this.renderer.setScissor(bar.x, bar.y, bar.width, bar.height)
+      this.renderer.render(dimmer.scene, dimmer.camera)
+    }
   }
 
   resetViewport(): void {
@@ -406,6 +503,11 @@ export class Viewport3d extends WebGLViewport {
       this.overlay.detach()
       this.overlay.dispose()
       this.overlay = null
+    }
+    if (this.letterboxDimmer) {
+      this.letterboxDimmer.geometry.dispose()
+      this.letterboxDimmer.material.dispose()
+      this.letterboxDimmer = null
     }
     this.sceneManager.dispose()
     this.cameraManager.dispose()

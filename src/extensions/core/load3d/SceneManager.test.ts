@@ -173,6 +173,32 @@ describe('SceneManager', () => {
     })
   })
 
+  describe('renderBackground', () => {
+    it('extends the background camera frustum by the given view extents', () => {
+      manager.renderBackground({ extentX: 1.25, extentY: 2 })
+
+      expect(renderer.render).toHaveBeenCalledWith(
+        manager.backgroundScene,
+        manager.backgroundCamera
+      )
+      expect(manager.backgroundCamera.left).toBe(-1.25)
+      expect(manager.backgroundCamera.right).toBe(1.25)
+      expect(manager.backgroundCamera.top).toBe(2)
+      expect(manager.backgroundCamera.bottom).toBe(-2)
+    })
+
+    it('restores the full-viewport frustum when called without extents', () => {
+      manager.renderBackground({ extentX: 2, extentY: 3 })
+
+      manager.renderBackground()
+
+      expect(manager.backgroundCamera.left).toBe(-1)
+      expect(manager.backgroundCamera.right).toBe(1)
+      expect(manager.backgroundCamera.top).toBe(1)
+      expect(manager.backgroundCamera.bottom).toBe(-1)
+    })
+  })
+
   describe('setBackgroundColor', () => {
     it('updates the material color and emits backgroundColorChange', () => {
       manager.setBackgroundColor('#ff0000')

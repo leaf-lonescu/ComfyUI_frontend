@@ -1,8 +1,15 @@
 type Size = { width: number; height: number }
 
-type LetterboxedViewport = {
+export type LetterboxedViewport = {
   offsetX: number
   offsetY: number
+  width: number
+  height: number
+}
+
+export type ViewportRect = {
+  x: number
+  y: number
   width: number
   height: number
 }
@@ -32,6 +39,37 @@ export function computeLetterboxedViewport(
     width,
     height
   }
+}
+
+export function computeLetterboxBars(
+  container: Size,
+  viewport: LetterboxedViewport
+): ViewportRect[] {
+  if (viewport.offsetX >= 1) {
+    return [
+      { x: 0, y: 0, width: viewport.offsetX, height: container.height },
+      {
+        x: viewport.offsetX + viewport.width,
+        y: 0,
+        width: container.width - viewport.offsetX - viewport.width,
+        height: container.height
+      }
+    ]
+  }
+
+  if (viewport.offsetY >= 1) {
+    return [
+      { x: 0, y: 0, width: container.width, height: viewport.offsetY },
+      {
+        x: 0,
+        y: viewport.offsetY + viewport.height,
+        width: container.width,
+        height: container.height - viewport.offsetY - viewport.height
+      }
+    ]
+  }
+
+  return []
 }
 
 export type Load3dActivityFlags = {

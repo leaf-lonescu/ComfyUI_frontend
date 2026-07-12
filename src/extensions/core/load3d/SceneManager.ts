@@ -338,12 +338,20 @@ export class SceneManager implements SceneManagerInterface {
     }
   }
 
-  renderBackground(): void {
+  renderBackground(view?: { extentX: number; extentY: number }): void {
     if (
       (this.backgroundRenderMode === 'tiled' ||
         this.currentBackgroundType === 'color') &&
       this.backgroundMesh
     ) {
+      const extentX = view?.extentX ?? 1
+      const extentY = view?.extentY ?? 1
+      this.backgroundCamera.left = -extentX
+      this.backgroundCamera.right = extentX
+      this.backgroundCamera.top = extentY
+      this.backgroundCamera.bottom = -extentY
+      this.backgroundCamera.updateProjectionMatrix()
+
       const currentToneMapping = this.renderer.toneMapping
       const currentExposure = this.renderer.toneMappingExposure
 
